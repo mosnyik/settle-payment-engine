@@ -26,7 +26,7 @@ type TelegramInlineKeyboardButton =
   // Copies `copy_text.text` to the clipboard on tap (Bot API 7.11+)
   | { text: string; copy_text: { text: string } };
 
-interface TelegramInlineKeyboardMarkup {
+export interface TelegramInlineKeyboardMarkup {
   inline_keyboard: TelegramInlineKeyboardButton[][];
 }
 
@@ -96,6 +96,52 @@ export class TelegramService {
       console.error(`[Telegram] Error sending message to ${chatId}:`, error);
       return false;
     }
+  }
+
+  /**
+   * Send a photo or document (with an HTML caption) to every configured chat.
+   * Returns true only if all deliveries succeed.
+   */
+  async sendFile(
+    kind: 'photo' | 'document',
+    file: { data: Buffer; filename: string; mimeType: string },
+    caption: string,
+    replyMarkup?: TelegramInlineKeyboardMarkup
+  ): Promise<boolean> {
+    if (!this.isEnabled()) {
+      console.warn('[Telegram] Alerts disabled or not configured');
+      return false;
+    }
+
+    const method = kind === 'photo' ? 'sendPhoto' : 'sendDocument';
+    const results = await Promise.all(
+      this.chatIds.map(async (chatId) => {
+        try {
+          const form = new FormData();
+          form.append('chat_id', chatId);
+          form.append('caption', caption);
+          form.append('parse_mode', 'HTML');
+          if (replyMarkup) form.append('reply_markup', JSON.stringify(replyMarkup));
+          form.append(kind, new Blob([new Uint8Array(file.data)], { type: file.mimeType }), file.filename);
+
+          const response = await fetch(`${this.baseUrl}${this.config.botToken}/${method}`, {
+            method: 'POST',
+            body: form,
+          });
+
+          if (!response.ok) {
+            const error = await response.text();
+            console.error(`[Telegram] Failed to ${method} to ${chatId}:`, error);
+            return false;
+          }
+          return true;
+        } catch (error) {
+          console.error(`[Telegram] Error on ${method} to ${chatId}:`, error);
+          return false;
+        }
+      })
+    );
+    return results.every(Boolean);
   }
 
   /**

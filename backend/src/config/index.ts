@@ -370,6 +370,12 @@ export const config = {
       graphVersion: process.env.WHATSAPP_GRAPH_VERSION || "v21.0",
       baseUrl:
         process.env.WHATSAPP_GRAPH_BASE_URL || "https://graph.facebook.com",
+      // Inbound webhooks (merchant replies to settlement instructions are
+      // forwarded to Telegram). App secret: App settings -> Basic; signs
+      // every webhook (X-Hub-Signature-256). Verify token: any random string,
+      // also entered in the app's WhatsApp webhook configuration.
+      appSecret: process.env.WHATSAPP_APP_SECRET || "",
+      webhookVerifyToken: process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || "",
     },
 
     google: {

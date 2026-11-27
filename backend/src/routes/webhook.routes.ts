@@ -2,7 +2,8 @@
  * Webhook Routes
  *
  * Handles inbound callbacks from settlement providers (Hyparrow, plus legacy
- * Mongoro for transfers in flight at cutover).
+ * Mongoro for transfers in flight at cutover), Telegram button presses, and
+ * WhatsApp messages (merchant replies to settlement instructions).
  * These are public endpoints — no HMAC auth, but each provider has its own
  * signature verification.
  */
@@ -14,6 +15,11 @@ import { verifyHyparrowSignature } from '../services/payment-engine/settlement/h
 import { HyparrowTransferWebhook, MongoroWebhookPayload } from '../services/payment-engine/settlement/types';
 import { getClientIp, isIpAllowed } from '../security/middleware/ipWhitelist';
 import { RequestWithRawBody } from '../middleware/rawBody';
+import {
+  merchantReplyForwarder,
+  verifyMetaSignature,
+  WhatsAppWebhookPayload,
+} from '../services/payment-engine/settlement/merchant-replies';
 import config from '../config';
 
 const router = Router();
@@ -147,6 +153,52 @@ router.post('/telegram', async (req: Request, res: Response) => {
     return res.json({ success: true });
   } catch (error) {
     console.error('[Webhook] Telegram error:', error);
+    return res.status(500).json({ success: false });
+  }
+});
+
+// =============================================================================
+// GET /v1/webhooks/whatsapp  (Meta's one-time callback URL verification)
+// =============================================================================
+router.get('/whatsapp', (req: Request, res: Response) => {
+  const verifyToken = config.auth.whatsapp.webhookVerifyToken;
+  const mode = req.query['hub.mode'];
+  const token = req.query['hub.verify_token'];
+  const challenge = req.query['hub.challenge'];
+
+  if (verifyToken && mode === 'subscribe' && token === verifyToken && typeof challenge === 'string') {
+    return res.status(200).type('text/plain').send(challenge);
+  }
+  console.warn('[Webhook] WhatsApp verification rejected (token mismatch or WHATSAPP_WEBHOOK_VERIFY_TOKEN not set)');
+  return res.sendStatus(403);
+});
+
+// =============================================================================
+// POST /v1/webhooks/whatsapp  (incoming messages -> ops Telegram)
+// =============================================================================
+router.post('/whatsapp', async (req: Request, res: Response) => {
+  const appSecret = config.auth.whatsapp.appSecret;
+  if (!appSecret) {
+    console.warn('[Webhook] WhatsApp request rejected because WHATSAPP_APP_SECRET is not configured');
+    return res.status(503).json({ success: false });
+  }
+
+  const valid = verifyMetaSignature(
+    (req as RequestWithRawBody).rawBody,
+    req.header('x-hub-signature-256'),
+    appSecret
+  );
+  if (!valid) {
+    console.warn(`[Webhook] WhatsApp request rejected due to invalid signature from ${getClientIp(req)}`);
+    return res.status(401).json({ success: false });
+  }
+
+  try {
+    await merchantReplyForwarder.handle(req.body as WhatsAppWebhookPayload);
+    return res.json({ success: true });
+  } catch (error) {
+    // Non-2xx makes Meta redeliver; already-forwarded message ids are skipped
+    console.error('[Webhook] WhatsApp error:', error);
     return res.status(500).json({ success: false });
   }
 });

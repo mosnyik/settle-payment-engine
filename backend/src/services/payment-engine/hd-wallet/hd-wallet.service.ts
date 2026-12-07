@@ -9,12 +9,17 @@ import { mnemonicToSeedSync, validateMnemonic } from '@scure/bip39';
 import { wordlist } from '@scure/bip39/wordlists/english.js';
 import { decryptAES256 } from '../../../utils/crypto';
 import { getDerivation } from './derivation';
+import { deriveEd25519PrivateKey } from './derivation/solana.derivation';
+import { ed25519 } from '@noble/curves/ed25519.js';
+import { PublicKey } from '@solana/web3.js';
 import {
   HDChain,
   DerivationResult,
   HDWalletConfig,
   DerivedAddress,
   KeyMaterial,
+  FundedHDChain,
+  HotWalletAddresses,
   MerchantFundingWallets,
   NETWORK_TO_HD_CHAIN,
   DERIVATION_PATHS,
@@ -49,6 +54,9 @@ export class InvalidSeedError extends HDWalletError {
 // SERVICE
 // =============================================================================
 
+/** Solana sweep fee payer (see getSolanaFeePayer). */
+export const SOLANA_FEE_PAYER_PATH = "m/44'/501'/0'/1'";
+
 export class HDWalletService {
   private seed: Uint8Array | null = null;
   private hotWalletAddresses: Map<HDChain, string> = new Map();
@@ -64,7 +72,7 @@ export class HDWalletService {
   async initialize(
     seedEncrypted: string,
     seedEncryptionKey: string,
-    hotWallets: { bitcoin: string; ethereum: string; tron: string }
+    hotWallets: HotWalletAddresses
   ): Promise<void> {
     if (this.isInitialized) {
       console.warn('[HDWallet] Already initialized');
@@ -91,6 +99,7 @@ export class HDWalletService {
     this.hotWalletAddresses.set('bitcoin', hotWallets.bitcoin);
     this.hotWalletAddresses.set('ethereum', hotWallets.ethereum);
     this.hotWalletAddresses.set('tron', hotWallets.tron);
+    this.hotWalletAddresses.set('solana', hotWallets.solana);
 
     // Initialize database config if needed
     await this.ensureConfigExists();
@@ -173,6 +182,22 @@ export class HDWalletService {
     const keyMaterial = derivation.derive(this.seed!, derivationIndex);
 
     return keyMaterial.privateKey;
+  }
+
+  /**
+   * Solana fee payer for SPL token sweeps (deposit addresses hold no SOL).
+   * Path m/44'/501'/0'/1' - deposit addresses always end in /0', so this can
+   * never be handed out as a deposit address. Keep it funded with a little SOL.
+   */
+  getSolanaFeePayer(): KeyMaterial {
+    this.ensureInitialized();
+    const privateKey = deriveEd25519PrivateKey(this.seed!, SOLANA_FEE_PAYER_PATH);
+    const publicKey = ed25519.getPublicKey(privateKey);
+    return {
+      privateKey: Buffer.from(privateKey).toString('hex'),
+      publicKey: Buffer.from(publicKey).toString('hex'),
+      address: new PublicKey(publicKey).toBase58(),
+    };
   }
 
   /**
@@ -307,29 +332,44 @@ export class HDWalletService {
   private async ensureConfigExists(): Promise<void> {
     const pool = (await import('../../../lib/mysql')).default;
 
-    const chains: HDChain[] = ['bitcoin', 'ethereum', 'tron'];
+    const chains: HDChain[] = ['bitcoin', 'ethereum', 'tron', 'solana'];
 
     for (const chain of chains) {
-      const [rows] = await pool.query(
-        `SELECT id FROM hd_wallet_config WHERE chain = ?`,
-        [chain]
-      ) as [any[], any];
-
-      if (!rows || rows.length === 0) {
-        await pool.query(
-          `INSERT INTO hd_wallet_config (chain, derivation_path_base, next_index, hot_wallet_address)
-           VALUES (?, ?, 0, ?)`,
-          [chain, DERIVATION_PATHS[chain], this.hotWalletAddresses.get(chain) || '']
+      try {
+        await this.ensureChainConfig(pool, chain);
+      } catch (error) {
+        // Solana needs migration 002 (chain ENUM). Don't take the whole HD
+        // wallet down if the code ships before the migration - Solana
+        // derivation just fails with "No HD config" until it runs.
+        if (chain !== 'solana') throw error;
+        console.error(
+          '[HDWallet] Could not create solana hd_wallet_config row - run hd-wallet migration 002_add_solana_chain.sql:',
+          error instanceof Error ? error.message : error
         );
-      } else {
-        // Update hot wallet address if changed
-        const hotWallet = this.hotWalletAddresses.get(chain);
-        if (hotWallet) {
-          await pool.query(
-            `UPDATE hd_wallet_config SET hot_wallet_address = ? WHERE chain = ?`,
-            [hotWallet, chain]
-          );
-        }
+      }
+    }
+  }
+
+  private async ensureChainConfig(pool: any, chain: HDChain): Promise<void> {
+    const [rows] = await pool.query(
+      `SELECT id FROM hd_wallet_config WHERE chain = ?`,
+      [chain]
+    ) as [any[], any];
+
+    if (!rows || rows.length === 0) {
+      await pool.query(
+        `INSERT INTO hd_wallet_config (chain, derivation_path_base, next_index, hot_wallet_address)
+         VALUES (?, ?, 0, ?)`,
+        [chain, DERIVATION_PATHS[chain], this.hotWalletAddresses.get(chain) || '']
+      );
+    } else {
+      // Update hot wallet address if changed
+      const hotWallet = this.hotWalletAddresses.get(chain);
+      if (hotWallet) {
+        await pool.query(
+          `UPDATE hd_wallet_config SET hot_wallet_address = ? WHERE chain = ?`,
+          [hotWallet, chain]
+        );
       }
     }
   }
@@ -397,7 +437,7 @@ export class HDWalletService {
    * Get the private key for a merchant funding wallet.
    * Used by sweeper to sign gas pre-funding transactions.
    */
-  getMerchantFundingPrivateKey(chain: HDChain, merchantIndex: number): string {
+  getMerchantFundingPrivateKey(chain: FundedHDChain, merchantIndex: number): string {
     this.ensureInitialized();
     return this.deriveMerchantKey(chain, merchantIndex).privateKey;
   }
@@ -405,14 +445,14 @@ export class HDWalletService {
   /**
    * Derive the address for a merchant funding wallet (account index 1).
    */
-  private deriveMerchantAddress(chain: HDChain, index: number): string {
+  private deriveMerchantAddress(chain: FundedHDChain, index: number): string {
     return this.deriveMerchantKey(chain, index).address;
   }
 
   /**
    * Derive key material for a merchant funding wallet using account index 1 paths.
    */
-  private deriveMerchantKey(chain: HDChain, index: number): KeyMaterial {
+  private deriveMerchantKey(chain: FundedHDChain, index: number): KeyMaterial {
     const basePath = MERCHANT_DERIVATION_PATHS[chain];
     const fullPath = `${basePath}/${index}`;
 
@@ -520,7 +560,7 @@ export function getHDWalletService(): HDWalletService | null {
 export async function createHDWalletService(
   seedEncrypted: string,
   seedEncryptionKey: string,
-  hotWallets: { bitcoin: string; ethereum: string; tron: string }
+  hotWallets: HotWalletAddresses
 ): Promise<HDWalletService> {
   if (hdWalletInstance) {
     return hdWalletInstance;

@@ -97,6 +97,7 @@ const updateApiKeySchema = z.object({
   parentWalletBitcoin: walletAddressSchema,
   parentWalletEthereum: walletAddressSchema,
   parentWalletTron: walletAddressSchema,
+  parentWalletSolana: walletAddressSchema,
   whatsappPhone: z.string().trim().max(20).nullable().optional(),
 });
 
@@ -195,6 +196,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
           parentWalletBitcoin: row.parent_wallet_bitcoin ?? null,
           parentWalletEthereum: row.parent_wallet_ethereum ?? null,
           parentWalletTron: row.parent_wallet_tron ?? null,
+          parentWalletSolana: row.parent_wallet_solana ?? null,
           collectionModes: parseCollectionModes(row.collection_modes),
           whatsappPhone: row.whatsapp_phone ?? null,
         };
@@ -255,6 +257,7 @@ router.get('/:keyId', async (req: Request, res: Response, next: NextFunction) =>
  *   "parentWalletBitcoin": "bc1q...",           // checksum-validated per chain
  *   "parentWalletEthereum": "0x...",            // ETH, BNB, ERC20, BEP20
  *   "parentWalletTron": "T...",
+ *   "parentWalletSolana": "...",                 // SOL, USDC/USDT on Solana (no checksum - double-check it)
  *   "whatsappPhone": "+2348012345678"           // required once any asset is "merchant"
  * }
  */
@@ -283,18 +286,19 @@ router.patch('/:keyId', async (req: Request, res: Response, next: NextFunction) 
 
     // Merchant collection settings first: they are validated as a whole and
     // nothing is written if any check fails
-    const { collectionModes, parentWalletBitcoin, parentWalletEthereum, parentWalletTron, whatsappPhone } = parsed.data;
+    const { collectionModes, parentWalletBitcoin, parentWalletEthereum, parentWalletTron, parentWalletSolana, whatsappPhone } = parsed.data;
     if (
       collectionModes !== undefined ||
       parentWalletBitcoin !== undefined ||
       parentWalletEthereum !== undefined ||
       parentWalletTron !== undefined ||
+      parentWalletSolana !== undefined ||
       whatsappPhone !== undefined
     ) {
       try {
         await updateMerchantCollection(keyId, {
           collectionModes,
-          wallets: { bitcoin: parentWalletBitcoin, ethereum: parentWalletEthereum, tron: parentWalletTron },
+          wallets: { bitcoin: parentWalletBitcoin, ethereum: parentWalletEthereum, tron: parentWalletTron, solana: parentWalletSolana },
           whatsappPhone,
         });
       } catch (err) {
@@ -368,6 +372,7 @@ const updateParentWalletsSchema = z.object({
   bitcoin: walletAddressSchema,
   ethereum: walletAddressSchema,
   tron: walletAddressSchema,
+  solana: walletAddressSchema,
 });
 
 /**
@@ -395,6 +400,7 @@ router.get('/:keyId/wallets', async (req: Request, res: Response, next: NextFunc
           bitcoin: apiKey.parentWalletBitcoin,
           ethereum: apiKey.parentWalletEthereum,
           tron: apiKey.parentWalletTron,
+          solana: apiKey.parentWalletSolana,
           note: 'Your provided wallets. Swept funds are sent here; merchant-collected assets are deposited here directly.',
         },
         collection: {
@@ -413,7 +419,7 @@ router.get('/:keyId/wallets', async (req: Request, res: Response, next: NextFunc
  * PUT /admin/api-keys/:keyId/wallets
  * Set parent wallet addresses (sweep destinations)
  *
- * Body: { "bitcoin": "bc1q...", "ethereum": "0x...", "tron": "T..." }
+ * Body: { "bitcoin": "bc1q...", "ethereum": "0x...", "tron": "T...", "solana": "..." }
  */
 router.put('/:keyId/wallets', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -439,6 +445,7 @@ router.put('/:keyId/wallets', async (req: Request, res: Response, next: NextFunc
         bitcoin: parsed.data.bitcoin,
         ethereum: parsed.data.ethereum,
         tron: parsed.data.tron,
+        solana: parsed.data.solana,
       });
     } catch (err) {
       if (err instanceof MerchantCollectionConfigError) return merchantCollectionErrorResponse(res, err);
@@ -452,6 +459,7 @@ router.put('/:keyId/wallets', async (req: Request, res: Response, next: NextFunc
         parentWalletBitcoin: updated?.parentWalletBitcoin,
         parentWalletEthereum: updated?.parentWalletEthereum,
         parentWalletTron: updated?.parentWalletTron,
+        parentWalletSolana: updated?.parentWalletSolana,
       },
     });
   } catch (err) {

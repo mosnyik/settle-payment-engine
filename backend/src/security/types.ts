@@ -35,6 +35,7 @@ export interface ApiKey {
   parentWalletBitcoin: string | null;
   parentWalletEthereum: string | null;
   parentWalletTron: string | null;
+  parentWalletSolana: string | null;
   /** Per-chain confirmation threshold overrides, e.g. {"bitcoin":6,"tron":30} */
   confirmationThresholds: Partial<Record<string, number>> | null;
   /** Sandbox/testnet key — skips real blockchain watching and real settlement */

@@ -26,7 +26,7 @@ import {
 export type CollectionMode = 'hd' | 'merchant';
 export type CollectionModes = Partial<Record<CryptoCurrency, CollectionMode>>;
 
-export const COLLECTION_ASSETS: readonly CryptoCurrency[] = ['BTC', 'ETH', 'BNB', 'TRX', 'USDT', 'USDC'];
+export const COLLECTION_ASSETS: readonly CryptoCurrency[] = ['BTC', 'ETH', 'BNB', 'TRX', 'SOL', 'USDT', 'USDC'];
 
 /** Wallet families an asset can be received on. */
 export const ASSET_WALLET_CHAINS: Record<CryptoCurrency, WalletChain[]> = {
@@ -34,15 +34,19 @@ export const ASSET_WALLET_CHAINS: Record<CryptoCurrency, WalletChain[]> = {
   ETH: ['ethereum'],
   BNB: ['ethereum'],
   TRX: ['tron'],
-  USDT: ['tron', 'ethereum'],
-  USDC: ['ethereum'],
+  SOL: ['solana'],
+  USDT: ['tron', 'ethereum', 'solana'],
+  USDC: ['ethereum', 'solana'],
 };
 
 export interface MerchantWallets {
   bitcoin: string | null;
   ethereum: string | null;
   tron: string | null;
+  solana: string | null;
 }
+
+type ParentWalletFields = 'parentWalletBitcoin' | 'parentWalletEthereum' | 'parentWalletTron' | 'parentWalletSolana';
 
 export type CollectionTarget =
   | { mode: 'hd' }
@@ -74,11 +78,12 @@ export function getCollectionMode(modes: CollectionModes | null | undefined, cry
   return modes?.[crypto] ?? 'hd';
 }
 
-export function merchantWalletsOf(apiKey: Pick<ApiKey, 'parentWalletBitcoin' | 'parentWalletEthereum' | 'parentWalletTron'>): MerchantWallets {
+export function merchantWalletsOf(apiKey: Pick<ApiKey, ParentWalletFields>): MerchantWallets {
   return {
     bitcoin: apiKey.parentWalletBitcoin,
     ethereum: apiKey.parentWalletEthereum,
     tron: apiKey.parentWalletTron,
+    solana: apiKey.parentWalletSolana ?? null,
   };
 }
 
@@ -86,6 +91,7 @@ const WALLET_FIELD: Record<WalletChain, string> = {
   bitcoin: 'parentWalletBitcoin',
   ethereum: 'parentWalletEthereum',
   tron: 'parentWalletTron',
+  solana: 'parentWalletSolana',
 };
 
 /**
@@ -145,7 +151,7 @@ export function validateMerchantCollectionConfig(config: {
  * back to HD, since the merchant expects the funds in their own wallet.
  */
 export function resolveCollectionTarget(
-  apiKey: Pick<ApiKey, 'collectionModes' | 'parentWalletBitcoin' | 'parentWalletEthereum' | 'parentWalletTron'> | null | undefined,
+  apiKey: Pick<ApiKey, 'collectionModes' | ParentWalletFields> | null | undefined,
   crypto: CryptoCurrency,
   network: Network
 ): CollectionTarget {

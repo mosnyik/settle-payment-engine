@@ -22,6 +22,7 @@ const CHAIN_IDS: Record<WatchableChain, number> = {
   bsc: 56,
   bitcoin: 0, // Not used for Etherscan
   tron: 0, // Not used for Etherscan
+  solana: 0, // Not used for Etherscan
 };
 
 // =============================================================================

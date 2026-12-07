@@ -31,6 +31,7 @@
 import axios from 'axios';
 import config from '../../../config';
 import type { MerchantCollectionSettlementConfig } from './types';
+import { solanaExplorerTxUrl } from '../solana';
 
 export interface MerchantSettlementAmountsInput {
   /** Fiat the recipient is owed (settled_fiat_amount ?? fiat_amount) */
@@ -118,6 +119,7 @@ const EXPLORER_TX_URL: Record<string, string> = {
 };
 
 export function explorerTxUrl(network: string, txHash: string): string {
+  if (network === 'solana') return solanaExplorerTxUrl(txHash);
   const base = EXPLORER_TX_URL[network];
   return base ? `${base}${txHash}` : txHash;
 }

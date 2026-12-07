@@ -27,7 +27,11 @@ import {
   createEthereumTokenSweeper,
   createBscTokenSweeper,
   createTronSweeper,
+  createSolanaSweeper,
 } from './chains';
+import { getSolanaConnection } from '../solana';
+import { config as appConfig } from '../../../config';
+import { SOLANA_FEE_PAYER_MIN_LAMPORTS } from './chains/solana.sweeper';
 import { getEnergyRentalService } from './energy-rental';
 
 // =============================================================================
@@ -83,6 +87,18 @@ export class SweeperService {
 
     this.sweepers.set('bitcoin', new BitcoinSweeper());
     this.sweepers.set('tron', createTronSweeper('https://api.trongrid.io'));
+
+    if (this.config.rpc.solana) {
+      this.sweepers.set(
+        'solana',
+        createSolanaSweeper(this.config.rpc.solana, () => {
+          const hdWallet = getHDWalletService();
+          if (!hdWallet?.isEnabled()) throw new Error('HD Wallet not enabled');
+          return hdWallet.getSolanaFeePayer().privateKey;
+        })
+      );
+      this.logSolanaFeePayer().catch(() => {});
+    }
 
     this.isInitialized = true;
     console.log('[Sweeper] Initialized with chains:', Array.from(this.sweepers.keys()).join(', '));
@@ -341,6 +357,11 @@ export class SweeperService {
       return this.sweepers.get('tron') || null;
     }
 
+    // Solana (SOL + SPL tokens - the sweeper picks by tokenContract)
+    if (chain === 'solana') {
+      return this.sweepers.get('solana') || null;
+    }
+
     // EVM chains
     if (chain === 'ethereum') {
       // Check if it's a token
@@ -502,6 +523,9 @@ export class SweeperService {
    * Gas is paid by the merchant's funding wallet (derived from HD seed at merchant index).
    */
   private async ensureGasForTokenSweep(request: SweepRequest): Promise<void> {
+    // Solana token sweeps use the HD fee payer - nothing to pre-fund
+    if (request.chain === 'solana') return;
+
     if (request.fundingWalletIndex == null) {
       console.warn('[Sweeper] No fundingWalletIndex on sweep request — skipping gas pre-fund');
       return;
@@ -636,9 +660,31 @@ export class SweeperService {
   }
 
   /**
+   * Log the Solana fee payer address and warn if it is low on SOL.
+   */
+  private async logSolanaFeePayer(): Promise<void> {
+    const hdWallet = getHDWalletService();
+    if (!hdWallet?.isEnabled() || !this.config.rpc.solana) return;
+    const feePayer = hdWallet.getSolanaFeePayer().address;
+    const balance = await getSolanaConnection(this.config.rpc.solana).getBalance(
+      new (await import('@solana/web3.js')).PublicKey(feePayer)
+    );
+    const level = balance < SOLANA_FEE_PAYER_MIN_LAMPORTS ? 'warn' : 'log';
+    console[level](
+      `[Sweeper] Solana fee payer ${feePayer}: ${balance / 1e9} SOL` +
+        (level === 'warn' ? ' - fund it or USDC/USDT (Solana) sweeps will fail' : '')
+    );
+  }
+
+  /**
    * Get crypto currency from sweep record.
    */
   private getCryptoFromAsset(record: SweepRecord): CryptoCurrency {
+    if (record.chain === 'solana') {
+      if (record.assetType !== 'token') return 'SOL';
+      return record.tokenContract === appConfig.solana.mints.USDC ? 'USDC' : 'USDT';
+    }
+
     if (record.assetType === 'token') {
       // Infer from token contract
       if (record.tokenContract?.toLowerCase().includes('usdt') ||

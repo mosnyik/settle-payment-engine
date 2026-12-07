@@ -21,7 +21,7 @@ export type PaymentStatus =
   | 'failed'
   | 'settlement_reversed';
 
-export type CryptoCurrency = 'BTC' | 'ETH' | 'BNB' | 'TRX' | 'USDT' | 'USDC';
+export type CryptoCurrency = 'BTC' | 'ETH' | 'BNB' | 'TRX' | 'SOL' | 'USDT' | 'USDC';
 
 export type Network =
   | 'bitcoin'
@@ -32,7 +32,8 @@ export type Network =
   | 'base'
   | 'erc20'
   | 'bep20'
-  | 'trc20';
+  | 'trc20'
+  | 'solana';
 
 export const NETWORK_TO_CHAIN: Record<Network, string> = {
   bitcoin: 'bitcoin',
@@ -44,6 +45,7 @@ export const NETWORK_TO_CHAIN: Record<Network, string> = {
   erc20: 'ethereum',
   bep20: 'bsc',
   trc20: 'tron',
+  solana: 'solana',
 };
 
 export type FiatCurrency = 'NGN' | 'GHS' | 'KES' | 'ZAR';
@@ -127,7 +129,7 @@ export interface RateLock {
 }
 
 /** HD wallet chain types */
-export type HDChain = 'bitcoin' | 'ethereum' | 'tron';
+export type HDChain = 'bitcoin' | 'ethereum' | 'tron' | 'solana';
 
 export interface PaymentSession {
   id: string;
@@ -200,6 +202,7 @@ export interface PaymentEngineConfig {
     ethereum: number;
     bsc: number;
     tron: number;
+    solana: number;
     polygon: number;
     base: number;
   };
@@ -214,6 +217,8 @@ export const DEFAULT_CONFIG: PaymentEngineConfig = {
     ethereum: 12,
     bsc: 15,
     tron: 19,
+    // Solana deposits are only accepted at `finalized` commitment; 1 = finalized.
+    solana: 1,
     polygon: 128,
     base: 12,
   },

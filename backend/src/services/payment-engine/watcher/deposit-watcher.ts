@@ -29,6 +29,7 @@ import {
   EthereumAdapter,
   BscAdapter,
   TronAdapter,
+  SolanaAdapter,
 } from './adapters';
 import { getProcessedTxStore } from './state';
 import { checkAmountMatch, isWithinPaymentWindow, rankDepositCandidates } from './deposit-matching';
@@ -96,6 +97,12 @@ export class DepositWatcher extends EventEmitter {
     }
     if (this.config.chains.tron.enabled) {
       this.adapters.set('tron', new TronAdapter(this.config.chains.tron));
+    }
+    const solana = this.config.chains.solana;
+    if (solana?.enabled && solana.apiUrl) {
+      this.adapters.set('solana', new SolanaAdapter(solana));
+    } else if (solana?.enabled) {
+      console.warn('[DepositWatcher] Solana watcher disabled: set HELIUS_API_KEY or SOLANA_RPC_URL');
     }
   }
 
@@ -1199,7 +1206,9 @@ export class DepositWatcher extends EventEmitter {
    * Get token contract address for token transfers.
    */
   private getTokenAddress(network: Network, crypto: CryptoCurrency): string | undefined {
-    if (crypto !== 'USDT') return undefined;
+    // USDC is a token only on Solana here: EVM USDC sessions are rejected by
+    // the session manager, so they never reach the watcher.
+    if (crypto !== 'USDT' && !(crypto === 'USDC' && network === 'solana')) return undefined;
     const chain = NETWORK_TO_WATCHABLE_CHAIN[network];
     return VERIFIED_TOKENS[chain]?.[crypto];
   }

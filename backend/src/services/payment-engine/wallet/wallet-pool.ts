@@ -3,7 +3,16 @@
  */
 
 import { Network, WalletAssignment, DEFAULT_CONFIG } from '../types';
-import { WalletPoolEmptyError, DatabaseError } from '../errors';
+import { WalletPoolEmptyError, DatabaseError, PaymentEngineError } from '../errors';
+
+/** The legacy pool has no Solana columns - Solana addresses only come from the HD wallet. */
+function solanaNotInPool(): never {
+  throw new PaymentEngineError(
+    'Solana deposits need the HD wallet (HD_WALLET_ENABLED=true); the legacy wallet pool has no Solana addresses',
+    'HD_WALLET_REQUIRED',
+    503
+  );
+}
 
 type WalletColumn = 'bitcoin' | 'evm' | 'tron';
 
@@ -42,6 +51,8 @@ function getWalletColumn(network: Network): WalletColumn {
     case 'tron':
     case 'trc20':
       return 'tron';
+    case 'solana':
+      return solanaNotInPool();
   }
 }
 
@@ -65,6 +76,8 @@ function getFlagColumn(network: Network): string {
       return 'ethereum_flag';
     case 'base':
       return 'ethereum_flag';
+    case 'solana':
+      return solanaNotInPool();
   }
 }
 
@@ -86,6 +99,8 @@ function getLastAssignedColumn(network: Network): string {
       return 'bep20_last_assigned';
     case 'trc20':
       return 'trc20_last_assigned';
+    case 'solana':
+      return solanaNotInPool();
   }
 }
 

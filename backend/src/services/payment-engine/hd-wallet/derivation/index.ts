@@ -7,11 +7,13 @@
 export { BitcoinDerivation, bitcoinDerivation } from './bitcoin.derivation';
 export { EVMDerivation, evmDerivation } from './evm.derivation';
 export { TronDerivation, tronDerivation } from './tron.derivation';
+export { SolanaDerivation, solanaDerivation } from './solana.derivation';
 
 import { ChainDerivation, HDChain } from '../types';
 import { bitcoinDerivation } from './bitcoin.derivation';
 import { evmDerivation } from './evm.derivation';
 import { tronDerivation } from './tron.derivation';
+import { solanaDerivation } from './solana.derivation';
 
 /**
  * Get the derivation implementation for a given chain.
@@ -27,6 +29,8 @@ export function getDerivation(chain: HDChain): ChainDerivation {
       return evmDerivation;
     case 'tron':
       return tronDerivation;
+    case 'solana':
+      return solanaDerivation;
     default:
       throw new Error(`Unsupported chain: ${chain}`);
   }

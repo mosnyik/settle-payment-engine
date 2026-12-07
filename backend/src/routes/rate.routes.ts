@@ -116,7 +116,7 @@ router.get("/all", async (req: Request, res: Response, next: NextFunction) => {
 });
 
 // GET /rate/limits?crypto=BTC&estimateAsset=naira
-// estimateAsset: naira | dollar | BTC | ETH | BNB | TRX | USDT | USDC
+// estimateAsset: naira | dollar | BTC | ETH | BNB | TRX | SOL | USDT | USDC
 // Returns min/max limits expressed in the chosen estimateAsset, plus live asset prices.
 // Public endpoint — no auth required.
 router.get("/limits", async (req: Request, res: Response, next: NextFunction) => {
@@ -147,7 +147,7 @@ router.get("/limits", async (req: Request, res: Response, next: NextFunction) =>
     // usd, dollar, usdt all resolve to USDT (stablecoin pegged to exchange rate)
     const USDT_ALIASES = ["usd", "dollar", "usdt"];
     const NAIRA_ALIASES = ["naira", "ngn"];
-    const SUPPORTED_CRYPTOS = ["BTC", "ETH", "BNB", "TRX", "USDT", "USDC"];
+    const SUPPORTED_CRYPTOS = ["BTC", "ETH", "BNB", "TRX", "SOL", "USDT", "USDC"];
 
     const isNaira = NAIRA_ALIASES.includes(estimateAsset);
     const isUsdt  = USDT_ALIASES.includes(estimateAsset);

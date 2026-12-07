@@ -11,7 +11,7 @@ import { Network } from '../types';
 // =============================================================================
 
 /** HD wallet chain types - maps to derivation path families */
-export type HDChain = 'bitcoin' | 'ethereum' | 'tron';
+export type HDChain = 'bitcoin' | 'ethereum' | 'tron' | 'solana';
 
 /** Map network to its HD chain for derivation */
 export const NETWORK_TO_HD_CHAIN: Record<Network, HDChain> = {
@@ -24,6 +24,7 @@ export const NETWORK_TO_HD_CHAIN: Record<Network, HDChain> = {
   bep20: 'ethereum',
   tron: 'tron',
   trc20: 'tron',
+  solana: 'solana',
 };
 
 /** Derivation paths per chain (BIP44/BIP84 compliant) */
@@ -31,6 +32,8 @@ export const DERIVATION_PATHS: Record<HDChain, string> = {
   bitcoin: "m/84'/0'/0'/0", // BIP84 SegWit (bc1q...)
   ethereum: "m/44'/60'/0'/0", // BIP44 Ethereum (0x...)
   tron: "m/44'/195'/0'/0", // BIP44 Tron (T...)
+  // SLIP-10 ed25519, all hardened: full path is m/44'/501'/{index}'/0' (Phantom layout)
+  solana: "m/44'/501'",
 };
 
 // =============================================================================
@@ -107,7 +110,14 @@ export interface HotWalletAddresses {
   bitcoin: string;
   ethereum: string;
   tron: string;
+  solana: string;
 }
+
+/**
+ * Chains that get merchant funding (gas pre-fund) wallets. Solana has none:
+ * sweeps use the hot wallet as fee payer, so deposit addresses never need gas.
+ */
+export type FundedHDChain = Exclude<HDChain, 'solana'>;
 
 /** Merchant funding wallets — derived at account index 1, one set per API key */
 export interface MerchantFundingWallets {
@@ -118,7 +128,7 @@ export interface MerchantFundingWallets {
 }
 
 /** Derivation path bases for merchant funding wallets (account index 1) */
-export const MERCHANT_DERIVATION_PATHS: Record<HDChain, string> = {
+export const MERCHANT_DERIVATION_PATHS: Record<FundedHDChain, string> = {
   bitcoin:  "m/84'/0'/1'/0",
   ethereum: "m/44'/60'/1'/0",
   tron:     "m/44'/195'/1'/0",

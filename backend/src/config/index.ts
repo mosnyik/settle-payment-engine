@@ -9,6 +9,16 @@ export function parseRateAlertRecipients(value: string): string[] {
   return [...new Set(value.split(',').map((email) => email.trim()).filter(Boolean))];
 }
 
+const SOLANA_CLUSTER: "mainnet-beta" | "devnet" =
+  process.env.SOLANA_CLUSTER === "devnet" ? "devnet" : "mainnet-beta";
+
+/** Solana JSON-RPC URL: SOLANA_RPC_URL, else Helius built from HELIUS_API_KEY. */
+const SOLANA_RPC_URL =
+  process.env.SOLANA_RPC_URL ||
+  (process.env.HELIUS_API_KEY
+    ? `https://${SOLANA_CLUSTER === "devnet" ? "devnet" : "mainnet"}.helius-rpc.com/?api-key=${process.env.HELIUS_API_KEY}`
+    : "");
+
 export const DEFAULT_USER_RATE_SPREAD = 0.01;
 
 /** USER_RATE_SPREAD as a fraction (0.01 = 1%). Missing/invalid -> 1%. */
@@ -93,6 +103,37 @@ export const config = {
           10,
         ),
       },
+      solana: {
+        enabled: process.env.WATCHER_SOLANA_ENABLED !== "false",
+        pollingIntervalMs: parseInt(
+          process.env.WATCHER_SOLANA_POLL_MS || "5000",
+          10,
+        ),
+        // Helius JSON-RPC (shared with the sweeper - see config.solana)
+        apiKey: process.env.HELIUS_API_KEY || "",
+        apiUrl: SOLANA_RPC_URL,
+        rateLimitMs: parseInt(
+          process.env.WATCHER_SOLANA_RATE_LIMIT_MS || "100",
+          10,
+        ),
+      },
+    },
+  },
+
+  // Solana (SOL + SPL USDC/USDT). One RPC endpoint for watcher + sweeper.
+  // Helius: https://mainnet.helius-rpc.com/?api-key=KEY (built from HELIUS_API_KEY
+  // unless SOLANA_RPC_URL is set). For devnet set SOLANA_CLUSTER=devnet,
+  // SOLANA_RPC_URL=https://devnet.helius-rpc.com/?api-key=KEY and devnet mints.
+  solana: {
+    cluster: SOLANA_CLUSTER,
+    rpcUrl: SOLANA_RPC_URL,
+    mints: {
+      USDC:
+        process.env.SOLANA_USDC_MINT ||
+        "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      USDT:
+        process.env.SOLANA_USDT_MINT ||
+        "Es9vMFrzaCERmJrFVKQ5ExXKspsSxGJUfV2B9ykTqDDqWdn",
     },
   },
 
@@ -234,6 +275,7 @@ export const config = {
       bitcoin: process.env.HOT_WALLET_BITCOIN || "",
       ethereum: process.env.HOT_WALLET_ETHEREUM || "",
       tron: process.env.HOT_WALLET_TRON || "",
+      solana: process.env.HOT_WALLET_SOLANA || "",
     },
   },
 
@@ -246,12 +288,14 @@ export const config = {
       bsc: process.env.BSC_RPC_URL || "https://bsc-dataseed.binance.org",
       polygon: process.env.POLYGON_RPC_URL || "",
       base: process.env.BASE_RPC_URL || "",
+      solana: SOLANA_RPC_URL,
     },
     thresholds: {
       BTC: parseFloat(process.env.SWEEP_MIN_BTC || "0.0001"),
       ETH: parseFloat(process.env.SWEEP_MIN_ETH || "0.001"),
       BNB: parseFloat(process.env.SWEEP_MIN_BNB || "0.01"),
       TRX: parseFloat(process.env.SWEEP_MIN_TRX || "10"),
+      SOL: parseFloat(process.env.SWEEP_MIN_SOL || "0.01"),
       USDT: parseFloat(process.env.SWEEP_MIN_USDT || "1"),
       USDC: parseFloat(process.env.SWEEP_MIN_USDC || "1"),
     },

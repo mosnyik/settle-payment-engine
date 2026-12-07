@@ -11,15 +11,21 @@
  * - EVM (ETH, BNB, ERC20, BEP20): 0x + 40 hex; mixed-case must pass EIP-55.
  *   The zero address is rejected.
  * - Tron: base58check "T..." form with the 0x41 mainnet prefix.
+ * - Solana: base58 that decodes to a 32-byte ed25519 point on the curve.
+ *   Solana addresses have NO checksum: a typo that still decodes to a valid
+ *   curve point cannot be detected (about half of random 32-byte strings are
+ *   on-curve). Off-curve addresses (PDAs, program-owned accounts) are rejected
+ *   because no wallet can sign for them.
  */
 
 import * as btc from '@scure/btc-signer';
 import { isAddress as isEvmAddressLib, ZeroAddress } from 'ethers';
 import { TronWeb } from 'tronweb';
+import { PublicKey } from '@solana/web3.js';
 import type { Network } from '../services/payment-engine/types';
 
-/** The three address families a wallet can belong to. */
-export type WalletChain = 'bitcoin' | 'ethereum' | 'tron';
+/** The address families a wallet can belong to. */
+export type WalletChain = 'bitcoin' | 'ethereum' | 'tron' | 'solana';
 
 const bitcoinMainnet = btc.Address(btc.NETWORK);
 
@@ -51,6 +57,17 @@ export function isValidTronAddress(address: string): boolean {
   }
 }
 
+export function isValidSolanaAddress(address: string): boolean {
+  if (typeof address !== 'string' || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) return false;
+  try {
+    const key = new PublicKey(address);
+    // Round-trip rejects non-canonical encodings (e.g. extra leading '1's)
+    return key.toBase58() === address && PublicKey.isOnCurve(key.toBytes());
+  } catch {
+    return false;
+  }
+}
+
 export function isValidAddressForChain(chain: WalletChain, address: string): boolean {
   switch (chain) {
     case 'bitcoin':
@@ -59,6 +76,8 @@ export function isValidAddressForChain(chain: WalletChain, address: string): boo
       return isValidEvmAddress(address);
     case 'tron':
       return isValidTronAddress(address);
+    case 'solana':
+      return isValidSolanaAddress(address);
   }
 }
 
@@ -77,6 +96,8 @@ export function walletChainForNetwork(network: Network): WalletChain {
     case 'polygon':
     case 'base':
       return 'ethereum';
+    case 'solana':
+      return 'solana';
   }
 }
 
@@ -84,4 +105,5 @@ export const WALLET_CHAIN_LABEL: Record<WalletChain, string> = {
   bitcoin: 'Bitcoin mainnet',
   ethereum: 'EVM (ETH/BSC)',
   tron: 'Tron mainnet',
+  solana: 'Solana mainnet',
 };

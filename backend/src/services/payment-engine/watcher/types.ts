@@ -5,13 +5,14 @@
  */
 
 import { Network, CryptoCurrency, HDChain } from '../types';
+import { config } from '../../../config';
 
 // =============================================================================
 // CHAIN TYPES
 // =============================================================================
 
 /** Chains that have watcher implementations */
-export type WatchableChain = 'bitcoin' | 'ethereum' | 'bsc' | 'tron';
+export type WatchableChain = 'bitcoin' | 'ethereum' | 'bsc' | 'tron' | 'solana';
 
 /** Map network to its watchable chain */
 export const NETWORK_TO_WATCHABLE_CHAIN: Record<Network, WatchableChain> = {
@@ -24,6 +25,7 @@ export const NETWORK_TO_WATCHABLE_CHAIN: Record<Network, WatchableChain> = {
   erc20: 'ethereum',
   bep20: 'bsc',
   trc20: 'tron',
+  solana: 'solana',
 };
 
 /** Required confirmations per chain */
@@ -32,6 +34,9 @@ export const REQUIRED_CONFIRMATIONS: Record<WatchableChain, number> = {
   ethereum: 12,
   bsc: 15,
   tron: 19,
+  // Solana: the adapter only returns `finalized` transactions and counts
+  // confirmations as finalized slots, so 1 = finalized (~13s, irreversible).
+  solana: 1,
 };
 
 /** Dust thresholds per chain (amounts below are ignored) */
@@ -40,6 +45,7 @@ export const DUST_THRESHOLDS: Record<WatchableChain, number> = {
   ethereum: 0.0001, // ~$0.30
   bsc: 0.0001,
   tron: 0.1, // TRX
+  solana: 0.001, // SOL / 0.001 USDC-USDT - also filters address-poisoning dust
 };
 
 /** Verified token contract addresses (protect against fake tokens) */
@@ -58,6 +64,11 @@ export const VERIFIED_TOKENS: Record<
   },
   tron: {
     USDT: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+  },
+  // SPL mints (tokenAddress on Solana = mint). Devnet overrides via SOLANA_*_MINT.
+  solana: {
+    USDC: config.solana.mints.USDC,
+    USDT: config.solana.mints.USDT,
   },
 };
 
@@ -174,6 +185,7 @@ export interface WatcherConfig {
     ethereum: ChainWatcherConfig;
     bsc: ChainWatcherConfig;
     tron: ChainWatcherConfig;
+    solana: ChainWatcherConfig;
   };
 }
 

@@ -31,7 +31,11 @@ const VALID_CRYPTO_NETWORKS: Record<string, string[]> = {
   ETH: ['ethereum'],
   BNB: ['bsc'],
   TRX: ['tron'],
-  USDT: ['ethereum', 'erc20', 'bsc', 'bep20', 'tron', 'trc20'],
+  SOL: ['solana'],
+  USDT: ['ethereum', 'erc20', 'bsc', 'bep20', 'tron', 'trc20', 'solana'],
+  // USDC only on Solana for now: EVM USDC was never wired through the
+  // watcher/sweeper end to end (watcher treated USDC as native).
+  USDC: ['solana'],
 };
 
 function validateCryptoNetwork(crypto: string, network: string): void {

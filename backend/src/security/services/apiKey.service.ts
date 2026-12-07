@@ -45,6 +45,7 @@ interface ApiKeyRow extends RowDataPacket {
   parent_wallet_bitcoin: string | null;
   parent_wallet_ethereum: string | null;
   parent_wallet_tron: string | null;
+  parent_wallet_solana?: string | null;
   confirmation_thresholds: string | null;
   is_sandbox: boolean;
   collection_modes: string | Record<string, unknown> | null;
@@ -95,6 +96,7 @@ function rowToApiKey(row: ApiKeyRow): ApiKey {
     parentWalletBitcoin: row.parent_wallet_bitcoin ?? null,
     parentWalletEthereum: row.parent_wallet_ethereum ?? null,
     parentWalletTron: row.parent_wallet_tron ?? null,
+    parentWalletSolana: row.parent_wallet_solana ?? null,
     confirmationThresholds: row.confirmation_thresholds
       ? (typeof row.confirmation_thresholds === 'string'
           ? JSON.parse(row.confirmation_thresholds)
@@ -472,6 +474,7 @@ export interface MerchantCollectionUpdate {
     bitcoin?: string | null;
     ethereum?: string | null;
     tron?: string | null;
+    solana?: string | null;
   };
   whatsappPhone?: string | null;
 }
@@ -498,6 +501,7 @@ export async function updateMerchantCollection(
     bitcoin: pick(update.wallets?.bitcoin, existing.parentWalletBitcoin),
     ethereum: pick(update.wallets?.ethereum, existing.parentWalletEthereum),
     tron: pick(update.wallets?.tron, existing.parentWalletTron),
+    solana: pick(update.wallets?.solana, existing.parentWalletSolana),
   };
   const collectionModes: CollectionModes = { ...existing.collectionModes, ...(update.collectionModes ?? {}) };
   // 'hd' is the default - don't store it
@@ -514,12 +518,13 @@ export async function updateMerchantCollection(
   await pool.query(
     `UPDATE api_keys
      SET parent_wallet_bitcoin = ?, parent_wallet_ethereum = ?, parent_wallet_tron = ?,
-         collection_modes = ?, whatsapp_phone = ?
+         parent_wallet_solana = ?, collection_modes = ?, whatsapp_phone = ?
      WHERE key_id = ?`,
     [
       wallets.bitcoin,
       wallets.ethereum,
       wallets.tron,
+      wallets.solana,
       Object.keys(collectionModes).length > 0 ? JSON.stringify(collectionModes) : null,
       whatsappPhone,
       keyId,
@@ -540,6 +545,7 @@ export async function updateParentWallets(
     bitcoin?: string | null;
     ethereum?: string | null;
     tron?: string | null;
+    solana?: string | null;
   }
 ): Promise<ApiKey | null> {
   return updateMerchantCollection(keyId, { wallets });

@@ -18,3 +18,4 @@ export {
   createBscTokenSweeper,
 } from './evm-token.sweeper';
 export { TronSweeper, tronSweeper, createTronSweeper } from './tron.sweeper';
+export { SolanaSweeper, createSolanaSweeper } from './solana.sweeper';

@@ -63,9 +63,11 @@ router.post(
     if (apiKey && input.network) {
       const chain = input.network === 'bitcoin' ? 'bitcoin'
         : (input.network === 'tron' || input.network === 'trc20') ? 'tron'
+        : input.network === 'solana' ? 'solana'
         : 'ethereum';
       parentWallet = (chain === 'bitcoin' ? apiKey.parentWalletBitcoin
         : chain === 'tron' ? apiKey.parentWalletTron
+        : chain === 'solana' ? apiKey.parentWalletSolana
         : apiKey.parentWalletEthereum) ?? undefined;
     }
 

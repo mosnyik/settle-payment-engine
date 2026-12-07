@@ -43,6 +43,12 @@ function getSessionOwnerWalletColumns(network: Network): SessionOwnerWalletColum
         addressColumn: 'tron_wallet_address',
         derivationIndexColumn: 'tron_derivation_index',
       };
+    case 'solana':
+      return {
+        hdChain: 'solana',
+        addressColumn: 'solana_wallet_address',
+        derivationIndexColumn: 'solana_derivation_index',
+      };
     case 'ethereum':
     case 'erc20':
     case 'bsc':

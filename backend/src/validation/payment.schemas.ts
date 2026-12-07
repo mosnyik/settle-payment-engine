@@ -14,7 +14,7 @@ import { PHONE_REGEX } from '../utils/phone';
 
 const PAYMENT_TYPES = ['transfer', 'gift', 'request', 'merchant', 'bank_confirmation'] as const;
 const FIAT_CURRENCIES = ['NGN', 'GHS', 'KES', 'ZAR'] as const;
-const CRYPTO_CURRENCIES = ['BTC', 'ETH', 'BNB', 'TRX', 'USDT', 'USDC'] as const;
+const CRYPTO_CURRENCIES = ['BTC', 'ETH', 'BNB', 'TRX', 'SOL', 'USDT', 'USDC'] as const;
 const NETWORKS = [
   'bitcoin',
   'ethereum',
@@ -25,6 +25,7 @@ const NETWORKS = [
   'erc20',
   'bep20',
   'trc20',
+  'solana',
 ] as const;
 
 // =============================================================================
@@ -151,8 +152,9 @@ export const createPaymentSchema = basePaymentSchema.superRefine((data, ctx) => 
     ETH: ['ethereum'],
     BNB: ['bsc'],
     TRX: ['tron'],
-    USDT: ['erc20', 'bep20', 'trc20'],
-    USDC: ['erc20', 'bep20'],
+    SOL: ['solana'],
+    USDT: ['erc20', 'bep20', 'trc20', 'solana'],
+    USDC: ['erc20', 'bep20', 'solana'],
   };
 
   // Type-specific validation
@@ -346,8 +348,9 @@ export const estimatePaymentSchema = z
       ETH: ['ethereum'],
       BNB: ['bsc'],
       TRX: ['tron'],
-      USDT: ['erc20', 'bep20', 'trc20'],
-      USDC: ['erc20', 'bep20'],
+      SOL: ['solana'],
+      USDT: ['erc20', 'bep20', 'trc20', 'solana'],
+      USDC: ['erc20', 'bep20', 'solana'],
     };
     if (!validNetworks[data.crypto]?.includes(data.network)) {
       ctx.addIssue({
@@ -414,8 +417,9 @@ export const fulfillRequestSchema = z
       ETH: ['ethereum'],
       BNB: ['bsc'],
       TRX: ['tron'],
-      USDT: ['ethereum', 'erc20', 'bsc', 'bep20', 'tron', 'trc20'],
-      USDC: ['ethereum', 'erc20', 'bsc', 'bep20'],
+      SOL: ['solana'],
+      USDT: ['ethereum', 'erc20', 'bsc', 'bep20', 'tron', 'trc20', 'solana'],
+      USDC: ['ethereum', 'erc20', 'bsc', 'bep20', 'solana'],
     };
 
     if (!validNetworks[data.crypto]?.includes(data.network)) {

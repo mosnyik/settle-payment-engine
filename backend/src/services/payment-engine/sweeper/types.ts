@@ -6,6 +6,7 @@
 
 import { HDChain } from '../hd-wallet/types';
 import { Network, CryptoCurrency } from '../types';
+import { config } from '../../../config';
 
 // =============================================================================
 // SWEEP TYPES
@@ -97,6 +98,7 @@ export interface SweepThresholds {
   ETH: number;
   BNB: number;
   TRX: number;
+  SOL: number;
   USDT: number;
   USDC: number;
 }
@@ -107,6 +109,7 @@ export interface RPCEndpoints {
   bsc: string;
   polygon?: string;
   base?: string;
+  solana?: string;
 }
 
 /** Sweeper service configuration */
@@ -117,6 +120,7 @@ export interface SweeperConfig {
     bitcoin: string;
     ethereum: string;
     tron: string;
+    solana: string;
   };
   rpc: RPCEndpoints;
   thresholds: SweepThresholds;
@@ -161,6 +165,11 @@ export const SWEEP_TOKEN_CONTRACTS: Record<Network, Record<string, string>> = {
   trc20: {
     USDT: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
   },
+  // SPL mints (devnet overrides via SOLANA_*_MINT)
+  solana: {
+    USDT: config.solana.mints.USDT,
+    USDC: config.solana.mints.USDC,
+  },
   bitcoin: {},
   polygon: {},
   base: {},
@@ -176,4 +185,7 @@ export const TOKEN_DECIMALS: Record<string, number> = {
   '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d': 18,
   // Tron USDT has 6 decimals
   'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t': 6,
+  // Solana USDC / USDT
+  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 6,
+  Es9vMFrzaCERmJrFVKQ5ExXKspsSxGJUfV2B9ykTqDDqWdn: 6,
 };

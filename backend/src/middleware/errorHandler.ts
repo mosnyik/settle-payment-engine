@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
-import { PaymentEngineError } from '../services/payment-engine/errors';
+import { PaymentEngineError, NetworkUnavailableError } from '../services/payment-engine/errors';
 import { UserAuthError } from '../services/user-auth/errors';
 import {
   SecurityError,
@@ -86,6 +86,7 @@ export function errorHandler(
     res.status(err.statusCode).json({
       error: err.message,
       code: err.code,
+      ...(err instanceof NetworkUnavailableError ? { alternatives: err.alternatives } : {}),
     });
     return;
   }

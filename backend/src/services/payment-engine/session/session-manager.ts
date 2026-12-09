@@ -25,6 +25,7 @@ import { sessionOwnerService } from '../session-owner';
 import { SessionRepository, sessionRepository, UpdateSessionData, CreateSessionData } from './session-repository';
 import { getDepositWatcher } from '../watcher';
 import { resolveCollectionTargetForKey } from '../collection';
+import { assertPaymentAvailableForKey } from '../availability';
 
 const VALID_CRYPTO_NETWORKS: Record<string, string[]> = {
   BTC: ['bitcoin'],
@@ -312,6 +313,7 @@ export class SessionManager {
 
     // Merchant-collected asset: deposit straight into the merchant's wallet.
     // Otherwise HD wallet first, falling back to the legacy wallet pool.
+    await assertPaymentAvailableForKey(resolvedInput.apiKeyId, resolvedInput.crypto!, resolvedInput.network!);
     const collection = await resolveCollectionTargetForKey(
       resolvedInput.apiKeyId,
       resolvedInput.crypto!,
@@ -737,6 +739,7 @@ export class SessionManager {
     );
 
     // Assign wallet (merchant's own wallet, HD, or legacy pool)
+    await assertPaymentAvailableForKey(session.apiKeyId, crypto as any, network as any);
     const collection = await resolveCollectionTargetForKey(session.apiKeyId, crypto as any, network as any);
     const hdWallet = getHDWalletService();
     let depositAddress: string;

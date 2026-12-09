@@ -40,6 +40,8 @@ services:
       # Watcher
       - WATCHER_ENABLED=${WATCHER_ENABLED:-true}
       - ETHERSCAN_API_KEY=${ETHERSCAN_API_KEY}
+      - ETHERSCAN_PAID=${ETHERSCAN_PAID:-false}
+      - WHATSAPP_SETTLEMENT_ENABLED=${WHATSAPP_SETTLEMENT_ENABLED:-false}
       - BSCSCAN_API_KEY=${BSCSCAN_API_KEY}
       - TRONGRID_API_KEY=${TRONGRID_API_KEY}
       # Solana (watcher + sweeper share one RPC; SOLANA_RPC_URL overrides Helius)

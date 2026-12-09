@@ -11,6 +11,7 @@
  * Options:
  *   --rpc URL     BSC JSON-RPC node (default BSC_RPC_URL, else bsc-rpc.publicnode.com)
  *   --no-sweep       confirm only; leave the funds at the deposit address
+ *   --to 0xADDR      sweep destination (default: session's merchant wallet, else HOT_WALLET_ETHEREUM)
  *   --ignore-window  accept a tx outside the session's payment window (manual override)
  *
  * Does what the watcher does on a confirmed deposit: claims the tx for the
@@ -27,6 +28,7 @@
 
 import pool from '../lib/mysql';
 import { config } from '../config';
+import { isValidAddressForChain } from '../utils/address-validation';
 import { sessionManager, sessionRepository } from '../services/payment-engine/session';
 import { DEFAULT_CONFIG, PaymentSession } from '../services/payment-engine/types';
 import { getProcessedTxStore } from '../services/payment-engine/watcher/state';
@@ -101,10 +103,14 @@ async function main(): Promise<void> {
   const apply = process.argv.includes('--apply');
   const sweep = !process.argv.includes('--no-sweep');
   const ignoreWindow = process.argv.includes('--ignore-window');
+  const toOverride = arg('--to');
   const rpcUrl = arg('--rpc') || process.env.BSC_RPC_URL || 'https://bsc-rpc.publicnode.com';
 
   if (!reference || !txHash || !/^0x[0-9a-f]{64}$/.test(txHash)) {
-    fail('Usage: --reference <pay_xxx | 2S-xxx> --tx <0x 64-hex hash> [--apply] [--ignore-window] [--no-sweep] [--rpc URL]');
+    fail('Usage: --reference <pay_xxx | 2S-xxx> --tx <0x 64-hex hash> [--apply] [--ignore-window] [--no-sweep] [--to 0xADDRESS] [--rpc URL]');
+  }
+  if (toOverride && !isValidAddressForChain('ethereum', toOverride)) {
+    fail(`--to ${toOverride} is not a valid EVM address (checksum checked)`);
   }
 
   // 1. Session
@@ -116,6 +122,12 @@ async function main(): Promise<void> {
   console.log(`Session   ${session.id} (${session.reference}) type=${session.type} status=${session.status}`);
   console.log(`Expects   ${session.cryptoAmount} ${session.crypto} on ${session.network} to ${session.depositAddress}`);
   console.log(`Expires   ${session.expiresAt.toISOString()}`);
+
+  // Same destination the watcher would use: the session's merchant wallet,
+  // else the hot wallet. --to overrides it.
+  const sweepTo = toOverride || session.parentWallet || config.hdWallet.hotWallets.ethereum;
+  const sweepToSource = toOverride ? '--to' : session.parentWallet ? 'merchant wallet on the session' : 'HOT_WALLET_ETHEREUM';
+  console.log(`Sweep to  ${sweepTo || '(none configured)'} (${sweepToSource})`);
 
   if (session.crypto !== 'USDT' || !BSC_NETWORKS.includes(String(session.network))) {
     fail(`Only BSC USDT sessions are supported (got ${session.crypto} on ${session.network})`);
@@ -245,6 +257,10 @@ async function main(): Promise<void> {
     console.log('Not an HD deposit address; nothing to sweep.');
     return;
   }
+  if (!sweepTo) {
+    console.log('No sweep destination (no merchant wallet, HOT_WALLET_ETHEREUM unset, no --to); sweep skipped.');
+    return;
+  }
   if (!config.hdWallet.enabled || !config.sweeper.enabled) {
     console.log('HD wallet or sweeper disabled in config; sweep skipped.');
     return;
@@ -271,7 +287,7 @@ async function main(): Promise<void> {
     cryptoCurrency: 'USDT',
     tokenContract: usdt,
     fundingWalletIndex: confirmed.fundingWalletIndex,
-    toAddress: confirmed.parentWallet,
+    toAddress: sweepTo,
   });
   if (result.success) {
     console.log(`Sweep sent: ${result.txHash}`);

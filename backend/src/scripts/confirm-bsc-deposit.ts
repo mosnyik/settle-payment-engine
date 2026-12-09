@@ -133,8 +133,18 @@ async function main(): Promise<void> {
     fail(`Only BSC USDT sessions are supported (got ${session.crypto} on ${session.network})`);
   }
   if (!session.depositAddress || !session.cryptoAmount) fail('Session has no deposit address or amount');
-  if (!['pending', 'confirming', 'expired'].includes(session.status)) {
+  // Already confirmed on this same tx (e.g. an earlier run whose sweep failed
+  // or was skipped): skip the confirmation steps and only sweep.
+  const sweepOnly = session.status === 'confirmed' && session.txHash?.toLowerCase() === txHash;
+  if (session.status === 'confirmed' && !sweepOnly) {
+    fail(`Session is confirmed on a different tx (${session.txHash ?? 'none recorded'})`);
+  }
+  if (!sweepOnly && !['pending', 'confirming', 'expired'].includes(session.status)) {
     fail(`Session is ${session.status}; nothing to confirm`);
+  }
+  if (sweepOnly) {
+    if (!sweep) fail('Session is already confirmed on this tx and --no-sweep was given; nothing to do');
+    console.log('Already confirmed on this tx: will only sweep.');
   }
   if (session.status === 'confirming' && session.txHash && session.txHash.toLowerCase() !== txHash) {
     fail(`Session is already confirming on a different tx (${session.txHash})`);
@@ -211,45 +221,13 @@ async function main(): Promise<void> {
   }
 
   if (!apply) {
-    console.log('\nDry run OK. Re-run with --apply to confirm' + (sweep ? ' and sweep.' : '.'));
+    console.log(
+      '\nDry run OK. Re-run with --apply to ' + (sweepOnly ? 'sweep.' : 'confirm' + (sweep ? ' and sweep.' : '.'))
+    );
     return;
   }
 
-  // 3. Confirm, exactly as the watcher does
-  if (!(await txStore.claimDeposit(txHash, session.id, 'bsc'))) fail('Could not claim the tx (claimed concurrently)');
-
-  let current = session;
-  try {
-    if (current.status === 'expired') {
-      current = await sessionRepository.update(session.id, { status: 'pending' });
-      console.log('Reopened expired session -> pending');
-    }
-    if (current.status === 'pending') {
-      current = await sessionManager.markDeposit(session.id, txHash, receivedNum);
-    }
-  } catch (err) {
-    await txStore.releaseDepositClaim(txHash, session.id);
-    if (session.status === 'expired') await sessionRepository.update(session.id, { status: 'expired' }).catch(() => {});
-    throw err;
-  }
-
-  const confirmed = await sessionManager.confirmDeposit(session.id, confirmations);
-  await txStore.markProcessed({
-    txHash,
-    sessionId: session.id,
-    chain: 'bsc',
-    action: 'confirm_deposit',
-    confirmations,
-    processedAt: new Date(),
-  });
-  await legacySyncService.syncToLegacy(confirmed);
-  await sendPaymentWebhook(session.id, 'payment.confirmed').catch(err =>
-    console.warn('payment.confirmed webhook failed:', err instanceof Error ? err.message : err)
-  );
-  console.log(`\nSession ${session.reference} is confirmed.`);
-  if (session.type === 'transfer' || session.type === 'request') {
-    console.log('Not settled here: restart payment-engine to resume settlement of confirmed sessions.');
-  }
+  const confirmed = sweepOnly ? session : await confirmSession(session, txHash, receivedNum, confirmations);
 
   // 4. Sweep
   if (!sweep) return;
@@ -295,6 +273,51 @@ async function main(): Promise<void> {
     console.log(`Sweep failed: ${result.error}`);
     process.exitCode = 1;
   }
+}
+
+/** pending/expired -> confirming -> confirmed, exactly as the watcher does. */
+async function confirmSession(
+  session: PaymentSession,
+  txHash: string,
+  receivedNum: number,
+  confirmations: number
+): Promise<PaymentSession> {
+  const txStore = getProcessedTxStore();
+  if (!(await txStore.claimDeposit(txHash, session.id, 'bsc'))) fail('Could not claim the tx (claimed concurrently)');
+
+  let current = session;
+  try {
+    if (current.status === 'expired') {
+      current = await sessionRepository.update(session.id, { status: 'pending' });
+      console.log('Reopened expired session -> pending');
+    }
+    if (current.status === 'pending') {
+      current = await sessionManager.markDeposit(session.id, txHash, receivedNum);
+    }
+  } catch (err) {
+    await txStore.releaseDepositClaim(txHash, session.id);
+    if (session.status === 'expired') await sessionRepository.update(session.id, { status: 'expired' }).catch(() => {});
+    throw err;
+  }
+
+  const confirmed = await sessionManager.confirmDeposit(session.id, confirmations);
+  await txStore.markProcessed({
+    txHash,
+    sessionId: session.id,
+    chain: 'bsc',
+    action: 'confirm_deposit',
+    confirmations,
+    processedAt: new Date(),
+  });
+  await legacySyncService.syncToLegacy(confirmed);
+  await sendPaymentWebhook(session.id, 'payment.confirmed').catch(err =>
+    console.warn('payment.confirmed webhook failed:', err instanceof Error ? err.message : err)
+  );
+  console.log(`\nSession ${session.reference} is confirmed.`);
+  if (session.type === 'transfer' || session.type === 'request') {
+    console.log('Not settled here: restart payment-engine to resume settlement of confirmed sessions.');
+  }
+  return confirmed;
 }
 
 main()

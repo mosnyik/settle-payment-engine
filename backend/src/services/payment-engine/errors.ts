@@ -127,6 +127,30 @@ export class MerchantWalletNotConfiguredError extends PaymentEngineError {
   }
 }
 
+/** An asset/network option the payer can switch to. */
+export interface PaymentAlternative {
+  crypto: string;
+  network: string;
+}
+
+/**
+ * Payments on this asset/network are switched off for now (e.g. its deposit
+ * watcher has no working API, or its settlement channel is not set up).
+ * Carries the options that do work, so the client can offer them.
+ */
+export class NetworkUnavailableError extends PaymentEngineError {
+  readonly crypto: string;
+  readonly network: string;
+  readonly alternatives: PaymentAlternative[];
+
+  constructor(message: string, crypto: string, network: string, alternatives: PaymentAlternative[]) {
+    super(message, 'NETWORK_UNAVAILABLE', 503);
+    this.crypto = crypto;
+    this.network = network;
+    this.alternatives = alternatives;
+  }
+}
+
 // Resource unavailable errors (503)
 export class WalletPoolEmptyError extends PaymentEngineError {
   readonly network: string;
@@ -240,4 +264,9 @@ export function toPaymentEngineError(error: unknown): PaymentEngineError {
   }
 
   return new PaymentEngineError(String(error), 'UNKNOWN_ERROR', 500);
+}
+
+/** Extra response fields some errors carry (e.g. alternatives for NETWORK_UNAVAILABLE). */
+export function errorExtras(err: PaymentEngineError): Record<string, unknown> {
+  return err instanceof NetworkUnavailableError ? { alternatives: err.alternatives } : {};
 }

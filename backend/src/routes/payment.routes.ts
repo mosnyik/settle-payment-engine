@@ -18,7 +18,7 @@ import {
   fulfillRequestSchema,
   estimatePaymentSchema,
 } from '../validation/payment.schemas';
-import { PaymentEngineError } from '../services/payment-engine/errors';
+import { PaymentEngineError, errorExtras } from '../services/payment-engine/errors';
 import { requirePermission } from '../security/middleware/authenticate';
 import { settlementService } from '../services/payment-engine/settlement/settlement.service';
 import { bankService } from '../services/bank/bank.service';
@@ -245,6 +245,7 @@ router.post(
         success: false,
         error: err.message,
         code: err.code,
+        ...errorExtras(err),
       });
     }
     if (err.message === 'NUBAN_SERVICE_UNAVAILABLE') {
@@ -314,6 +315,7 @@ router.post(
           success: false,
           error: err.message,
           code: err.code,
+          ...errorExtras(err),
         });
       }
       next(err);
@@ -435,6 +437,7 @@ router.get(
         success: false,
         error: err.message,
         code: err.code,
+        ...errorExtras(err),
       });
     }
     next(err);
@@ -522,7 +525,7 @@ router.post(
       });
     } catch (err: any) {
       if (err instanceof PaymentEngineError) {
-        return res.status(err.statusCode).json({ success: false, error: err.message, code: err.code });
+        return res.status(err.statusCode).json({ success: false, error: err.message, code: err.code, ...errorExtras(err) });
       }
       if (err.message === 'NUBAN_SERVICE_UNAVAILABLE') {
         return res.status(500).json({ success: false, error: 'Internal server error' });
@@ -650,6 +653,7 @@ router.post(
           success: false,
           error: err.message,
           code: err.code,
+          ...errorExtras(err),
         });
       }
       next(err);
@@ -712,6 +716,7 @@ router.post(
           success: false,
           error: err.message,
           code: err.code,
+          ...errorExtras(err),
         });
       }
       next(err);
@@ -758,6 +763,7 @@ router.post(
           success: false,
           error: err.message,
           code: err.code,
+          ...errorExtras(err),
         });
       }
       next(err);

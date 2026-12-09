@@ -102,6 +102,11 @@ vi.mock('@/services/payment-engine/collection', () => ({
   resolveCollectionTargetForKey: collectionMock.resolveCollectionTargetForKey,
 }));
 
+// Availability rules (Etherscan plan, WhatsApp) are covered in availability.test.ts
+vi.mock('@/services/payment-engine/availability', () => ({
+  assertPaymentAvailableForKey: vi.fn().mockResolvedValue(undefined),
+}));
+
 // Mock ID generator
 vi.mock('@/services/payment-engine/utils', () => ({
   generatePaymentIds: vi.fn().mockReturnValue({

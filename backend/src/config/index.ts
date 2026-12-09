@@ -41,6 +41,10 @@ export const config = {
   watcher: {
     enabled: process.env.WATCHER_ENABLED === "true",
     amountTolerance: parseFloat(process.env.WATCHER_AMOUNT_TOLERANCE || "0.02"),
+    // Etherscan's free plan no longer covers BSC, so deposits there go undetected.
+    // Until ETHERSCAN_PAID=true, new Ethereum and BSC payments are refused with a
+    // pointer to other assets (services/payment-engine/availability.ts).
+    etherscanPaid: process.env.ETHERSCAN_PAID === "true",
     maxSessionsPerPoll: parseInt(
       process.env.WATCHER_MAX_SESSIONS_PER_POLL || "100",
       10,

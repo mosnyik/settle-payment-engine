@@ -6,8 +6,9 @@
 --   Solana when that asset is in merchant collection mode, and as the sweep
 --   destination like the other parent_wallet_<chain> columns.
 --
--- No funding_wallet_solana: Solana sweeps use the hot wallet as fee payer, so
--- deposit addresses never need gas pre-funding.
+-- No funding_wallet_solana: SOL sweeps pay their own fee, and token sweeps use
+-- the HD fee payer (m/44'/501'/0'/1'), so deposit addresses never need gas
+-- pre-funding.
 --
 -- MySQL 8.0: plain ADD COLUMN (no IF NOT EXISTS).
 -- =============================================================================

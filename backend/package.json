@@ -12,6 +12,7 @@
     "generate:gift-ids": "tsx scripts/generate-gift-ids.ts",
     "recover": "tsx scripts/recover-stuck-hd-sweep.ts",
     "recover:hd-sweep": "tsx scripts/recover-stuck-hd-sweep.ts",
+    "confirm:bsc-deposit": "tsx src/scripts/confirm-bsc-deposit.ts",
     "report:successful-payments": "node scripts/successful-payments-report.js",
     "report:transaction-overhead": "node scripts/transaction-overhead-report.js",
     "start": "node dist/index.js",

@@ -10,7 +10,8 @@
  *   node dist/scripts/confirm-bsc-deposit.js --reference pay_xxx --tx 0x... --apply
  * Options:
  *   --rpc URL     BSC JSON-RPC node (default BSC_RPC_URL, else bsc-rpc.publicnode.com)
- *   --no-sweep    confirm only; leave the funds at the deposit address
+ *   --no-sweep       confirm only; leave the funds at the deposit address
+ *   --ignore-window  accept a tx outside the session's payment window (manual override)
  *
  * Does what the watcher does on a confirmed deposit: claims the tx for the
  * session (one tx, one session), pending -> confirming -> confirmed, records
@@ -18,7 +19,10 @@
  * sweep. Transfers and requests are NOT settled here (gifts settle on claim);
  * the watcher's startup resume picks confirmed transfers/requests up.
  *
- * An expired session is accepted only if the tx was mined before it expired.
+ * Expired sessions can be confirmed. The tx must fall inside the session's
+ * payment window (address issued -> expiry); --ignore-window overrides that,
+ * after listing every session on the address so the right one is picked.
+ * A tx already claimed by another session is always refused.
  */
 
 import pool from '../lib/mysql';
@@ -70,15 +74,37 @@ function fail(message: string): never {
   throw new Error(message);
 }
 
+/** Every session that used this deposit address, marking those whose window holds the tx. */
+async function printSessionsOnAddress(address: string, currentId: string, blockTime: Date): Promise<void> {
+  const [rows] = await pool.query<any[]>(
+    `SELECT id, reference, type, status, crypto, crypto_amount, tx_hash, created_at, expires_at
+     FROM payment_sessions WHERE deposit_address = ? ORDER BY created_at ASC`,
+    [address]
+  );
+  console.log(`\nSessions on ${address} (* = tx mined inside its window):`);
+  for (const r of rows) {
+    const created = new Date(r.created_at);
+    const expires = new Date(r.expires_at);
+    const inWindow =
+      blockTime.getTime() >= created.getTime() - PAYMENT_WINDOW_SKEW_MS && blockTime.getTime() <= expires.getTime();
+    console.log(
+      `${inWindow ? '*' : ' '} ${r.id} ${r.reference} ${r.type} ${r.status} ${r.crypto_amount} ${r.crypto} ` +
+        `created ${created.toISOString()} expires ${expires.toISOString()}` +
+        `${r.tx_hash ? ` tx ${r.tx_hash}` : ''}${r.id === currentId ? '  <- this session' : ''}`
+    );
+  }
+}
+
 async function main(): Promise<void> {
   const reference = arg('--reference');
   const txHash = arg('--tx')?.toLowerCase();
   const apply = process.argv.includes('--apply');
   const sweep = !process.argv.includes('--no-sweep');
+  const ignoreWindow = process.argv.includes('--ignore-window');
   const rpcUrl = arg('--rpc') || process.env.BSC_RPC_URL || 'https://bsc-rpc.publicnode.com';
 
   if (!reference || !txHash || !/^0x[0-9a-f]{64}$/.test(txHash)) {
-    fail('Usage: --reference <pay_xxx | 2S-xxx> --tx <0x 64-hex hash> [--apply] [--no-sweep] [--rpc URL]');
+    fail('Usage: --reference <pay_xxx | 2S-xxx> --tx <0x 64-hex hash> [--apply] [--ignore-window] [--no-sweep] [--rpc URL]');
   }
 
   // 1. Session
@@ -140,12 +166,27 @@ async function main(): Promise<void> {
   const required = DEFAULT_CONFIG.confirmations.bsc;
   if (confirmations < required) fail(`Only ${confirmations}/${required} confirmations; wait and retry`);
 
+  // Payment window. Deposit addresses are reused per payer, so a tx outside
+  // this session's window most likely paid a different session on the same
+  // address. Manual override: --ignore-window (prints the other sessions so
+  // the operator can pick the right one first).
   const watchFrom = new Date(session.expiresAt.getTime() - DEFAULT_CONFIG.sessionTtlMinutes * 60_000);
+  const windowProblems: string[] = [];
   if (blockTime.getTime() < watchFrom.getTime() - PAYMENT_WINDOW_SKEW_MS) {
-    fail(`Tx was mined before this session's address was issued (${watchFrom.toISOString()})`);
+    windowProblems.push(`tx was mined before this session's address was issued (${watchFrom.toISOString()})`);
   }
-  if (session.status === 'expired' && blockTime.getTime() > session.expiresAt.getTime()) {
-    fail('Session is expired and the tx was mined after it expired; not reopening it');
+  if (blockTime.getTime() > session.expiresAt.getTime()) {
+    windowProblems.push(`tx was mined after this session expired (${session.expiresAt.toISOString()})`);
+  }
+  if (windowProblems.length > 0) {
+    await printSessionsOnAddress(session.depositAddress, session.id, blockTime);
+    if (!ignoreWindow) {
+      fail(
+        `Outside this session's payment window: ${windowProblems.join('; ')}.\n` +
+          'If you are sure this tx pays this session, re-run with --ignore-window.'
+      );
+    }
+    console.log(`\nWARNING: ${windowProblems.join('; ')}. Overridden by --ignore-window.`);
   }
 
   const match = checkAmountMatch(receivedNum, Number(session.cryptoAmount), config.watcher.amountTolerance);

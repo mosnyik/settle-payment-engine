@@ -531,12 +531,31 @@ export class SettlementService {
       return { success: false, message: 'Session not found' };
     }
 
+    if (session.status === 'settled') {
+      return { success: false, message: 'Already settled' };
+    }
     if (session.status !== 'settling') {
       return { success: false, message: `Invalid status: ${session.status} (expected settling)` };
     }
 
-    await this.markSessionSettled(session.id);
+    // Conditional update: two people tapping "Settlement completed" at once
+    // must not both settle (and record) it
+    const [update] = await pool.execute<ResultSetHeader>(
+      `UPDATE payment_sessions
+       SET status = 'settled', settled_at = NOW(), settlement_fee = NULL, updated_at = NOW()
+       WHERE id = ? AND status = 'settling'`,
+      [session.id]
+    );
+    if (update.affectedRows === 0) {
+      return { success: false, message: 'Already settled' };
+    }
+
     sendPaymentWebhook(session.id, 'payment.settled').catch(() => {});
+
+    // Take the buttons off every copy of this session's alerts, in every chat
+    await this.telegram.clearSettlementButtons(reference).catch((err) => {
+      console.error(`[Settlement] Could not clear Telegram buttons for ${reference}:`, err);
+    });
 
     // Record manual settlement attempt
     await this.createSettlementAttempt({

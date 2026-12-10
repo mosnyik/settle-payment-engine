@@ -6,6 +6,17 @@
 
 import config from '../../../config';
 import { TelegramAlertConfig } from './types';
+import { TelegramAlertMessageStore, telegramAlertMessageStore } from './telegram-alert-message.store';
+
+const SETTLE_CALLBACK_PREFIX = 'settle:';
+
+/** Edit errors that mean the buttons are already gone (or the copy is). */
+const ALREADY_CLEARED_ERRORS = [
+  'message is not modified',
+  'message to edit not found',
+  'message can\'t be edited',
+  'chat not found',
+];
 
 /** Minimal session data needed for telegram alerts */
 export interface SessionAlertData {
@@ -35,7 +46,10 @@ export class TelegramService {
   private readonly chatIds: string[];
   private readonly baseUrl = 'https://api.telegram.org/bot';
 
-  constructor(telegramConfig: TelegramAlertConfig = config.settlement.telegram) {
+  constructor(
+    telegramConfig: TelegramAlertConfig = config.settlement.telegram,
+    private readonly alertMessages: TelegramAlertMessageStore = telegramAlertMessageStore
+  ) {
     this.config = telegramConfig;
     this.chatIds = [...new Set(telegramConfig.chatId.split(',').map((id) => id.trim()).filter(Boolean))];
   }
@@ -91,10 +105,67 @@ export class TelegramService {
         return false;
       }
 
+      await this.rememberSettleButtons(chatId, response, replyMarkup);
       return true;
     } catch (error) {
       console.error(`[Telegram] Error sending message to ${chatId}:`, error);
       return false;
+    }
+  }
+
+  /**
+   * If the message carries a "Settlement completed" button, store its id so
+   * every copy can be cleared once the session is settled. Never fails the send.
+   */
+  private async rememberSettleButtons(
+    chatId: string,
+    response: Response,
+    replyMarkup?: TelegramInlineKeyboardMarkup
+  ): Promise<void> {
+    const reference = settleReferenceOf(replyMarkup);
+    if (!reference) return;
+
+    try {
+      const body = (await response.json()) as { result?: { message_id?: number } };
+      const messageId = body?.result?.message_id;
+      if (typeof messageId !== 'number') return;
+      await this.alertMessages.record(reference, chatId, messageId);
+    } catch (error) {
+      console.error(`[Telegram] Could not record alert message for ${reference} in ${chatId}:`, error);
+    }
+  }
+
+  /**
+   * Remove the buttons from every stored copy of the session's alerts, in
+   * every chat. Copies that are already cleared or deleted count as done.
+   * Never throws.
+   */
+  async clearSettlementButtons(reference: string): Promise<void> {
+    if (!this.isEnabled()) return;
+
+    try {
+      const open = await this.alertMessages.listOpen(reference);
+      if (open.length === 0) return;
+
+      const results = await Promise.all(
+        open.map(async (m) => {
+          const result = await this.editReplyMarkup(m.chatId, m.messageId);
+          const done =
+            result.ok ||
+            ALREADY_CLEARED_ERRORS.some((e) => result.description.toLowerCase().includes(e));
+          if (!done) {
+            console.error(
+              `[Telegram] Could not clear buttons for ${reference} in ${m.chatId} (message ${m.messageId}):`,
+              result.description
+            );
+          }
+          return done ? m.id : null;
+        })
+      );
+
+      await this.alertMessages.markCleared(results.filter((id): id is number => id !== null));
+    } catch (error) {
+      console.error(`[Telegram] Error clearing settlement buttons for ${reference}:`, error);
     }
   }
 
@@ -134,6 +205,7 @@ export class TelegramService {
             console.error(`[Telegram] Failed to ${method} to ${chatId}:`, error);
             return false;
           }
+          await this.rememberSettleButtons(chatId, response, replyMarkup);
           return true;
         } catch (error) {
           console.error(`[Telegram] Error on ${method} to ${chatId}:`, error);
@@ -194,6 +266,18 @@ export class TelegramService {
       return false;
     }
 
+    const result = await this.editReplyMarkup(chatId, messageId, replyMarkup);
+    if (!result.ok) {
+      console.error('[Telegram] Failed to edit message reply markup:', result.description);
+    }
+    return result.ok;
+  }
+
+  private async editReplyMarkup(
+    chatId: string | number,
+    messageId: number,
+    replyMarkup?: TelegramInlineKeyboardMarkup
+  ): Promise<{ ok: boolean; description: string }> {
     try {
       const url = `${this.baseUrl}${this.config.botToken}/editMessageReplyMarkup`;
 
@@ -210,15 +294,11 @@ export class TelegramService {
       });
 
       if (!response.ok) {
-        const error = await response.text();
-        console.error('[Telegram] Failed to edit message reply markup:', error);
-        return false;
+        return { ok: false, description: await response.text() };
       }
-
-      return true;
+      return { ok: true, description: '' };
     } catch (error) {
-      console.error('[Telegram] Error editing message reply markup:', error);
-      return false;
+      return { ok: false, description: error instanceof Error ? error.message : String(error) };
     }
   }
 
@@ -368,11 +448,23 @@ Use the Copy buttons below, then mark the settlement completed after manual paym
           copyButton('Copy bank', receiver.bankName || receiver.bankCode),
         ],
         [
-          { text: 'Settlement completed', callback_data: `settle:${session.reference}` },
+          { text: 'Settlement completed', callback_data: `${SETTLE_CALLBACK_PREFIX}${session.reference}` },
         ],
       ],
     };
   }
+}
+
+/** The session reference behind a keyboard's "Settlement completed" button, if any. */
+function settleReferenceOf(replyMarkup?: TelegramInlineKeyboardMarkup): string | null {
+  for (const row of replyMarkup?.inline_keyboard ?? []) {
+    for (const button of row) {
+      if ('callback_data' in button && button.callback_data.startsWith(SETTLE_CALLBACK_PREFIX)) {
+        return button.callback_data.slice(SETTLE_CALLBACK_PREFIX.length) || null;
+      }
+    }
+  }
+  return null;
 }
 
 export const telegramService = new TelegramService();

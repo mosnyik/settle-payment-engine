@@ -31,6 +31,16 @@ function escapeTelegramHtml(text: string): string {
     .replace(/>/g, '&gt;');
 }
 
+/** "@username", else first + last name, of whoever pressed a button. */
+function telegramUserLabel(
+  from: { username?: string; first_name?: string; last_name?: string } | undefined
+): string | null {
+  if (!from) return null;
+  if (from.username) return `@${from.username}`;
+  const name = [from.first_name, from.last_name].filter(Boolean).join(' ').trim();
+  return name || null;
+}
+
 // =============================================================================
 // POST /v1/webhooks/hyparrow
 // =============================================================================
@@ -138,12 +148,23 @@ router.post('/telegram', async (req: Request, res: Response) => {
 
       if (result.success) {
         await telegramService.answerCallbackQuery(callbackQueryId, 'Settlement marked as completed.');
+        // manualSettle cleared the stored copies; this also covers alerts
+        // sent before their message ids were stored
         if (messageId !== undefined) {
           await telegramService.editMessageReplyMarkup(chatId, messageId);
         }
-        await telegramService.sendMessage(`<b>Manual settlement completed</b>\n\n<b>Session:</b> ${escapedReference}`);
+        const settledBy = telegramUserLabel(callbackQuery.from);
+        await telegramService.sendMessage(
+          `<b>Manual settlement completed</b>\n\n<b>Session:</b> ${escapedReference}` +
+            (settledBy ? `\n<b>By:</b> ${escapeTelegramHtml(settledBy)}` : '')
+        );
       } else {
         await telegramService.answerCallbackQuery(callbackQueryId, result.message, true);
+        // A copy whose buttons outlived the settlement (e.g. sent before the
+        // message ids were stored): take them off now that it's been tapped
+        if (result.message === 'Already settled' && messageId !== undefined) {
+          await telegramService.editMessageReplyMarkup(chatId, messageId);
+        }
       }
 
       return res.json({ success: true });

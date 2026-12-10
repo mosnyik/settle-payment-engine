@@ -140,4 +140,91 @@ describe('TelegramService', () => {
     expect(message).toContain('Bank said &lt;reversed&gt; &amp; refunded');
   });
 
+  describe('settlement buttons across chats', () => {
+    const makeStore = () => {
+      const rows: Array<{ id: number; reference: string; chatId: string; messageId: number; cleared: boolean }> = [];
+      return {
+        rows,
+        record: vi.fn(async (reference: string, chatId: string, messageId: number) => {
+          rows.push({ id: rows.length + 1, reference, chatId, messageId, cleared: false });
+        }),
+        listOpen: vi.fn(async (reference: string) =>
+          rows.filter((r) => r.reference === reference && !r.cleared)
+            .map(({ id, chatId, messageId }) => ({ id, chatId, messageId }))),
+        markCleared: vi.fn(async (ids: number[]) => {
+          rows.forEach((r) => { if (ids.includes(r.id)) r.cleared = true; });
+        }),
+      };
+    };
+    const cfg = { enabled: true, botToken: '123:test-token', chatId: '-100111,-100222', webhookSecret: '' };
+    const sent = (messageId: number) => ({ ok: true, json: async () => ({ ok: true, result: { message_id: messageId } }) });
+
+    it('records each chat copy of an alert that has a settle button', async () => {
+      const store = makeStore();
+      const svc = new TelegramService(cfg, store);
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(sent(11)).mockResolvedValueOnce(sent(22)));
+
+      await svc.sendSettlementFailureAlert(session, receiver, 'boom');
+
+      expect(store.rows.map(({ reference, chatId, messageId }) => ({ reference, chatId, messageId }))).toEqual([
+        { reference: 'sess<&>1', chatId: '-100111', messageId: 11 },
+        { reference: 'sess<&>1', chatId: '-100222', messageId: 22 },
+      ]);
+    });
+
+    it('records nothing for alerts without a settle button', async () => {
+      const store = makeStore();
+      const svc = new TelegramService(cfg, store);
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sent(1)));
+
+      await svc.sendSettlementReviewAlert(session, 'trf1', 'unknown');
+      await svc.sendMessage('Alert', { inline_keyboard: [[{ text: 'Copy', copy_text: { text: 'x' } }]] });
+
+      expect(store.record).not.toHaveBeenCalled();
+    });
+
+    it('still reports delivery when recording fails', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const store = makeStore();
+      store.record.mockRejectedValue(new Error('db down'));
+      const svc = new TelegramService(cfg, store);
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sent(1)));
+
+      expect(await svc.sendSettlementFailureAlert(session, receiver, 'boom')).toBe(true);
+    });
+
+    it('clears the buttons on every copy, counting already-gone copies as cleared', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const store = makeStore();
+      await store.record('2S-A', '-100111', 11);
+      await store.record('2S-A', '-100222', 22);
+      await store.record('2S-A', '-100111', 33);
+      await store.record('2S-B', '-100111', 44);
+      const svc = new TelegramService(cfg, store);
+      const fetchMock = vi.fn(async (_url: string, init: { body: string }) => {
+        const { message_id } = JSON.parse(init.body);
+        if (message_id === 22) return { ok: false, text: async () => 'Bad Request: message is not modified' };
+        if (message_id === 33) return { ok: false, text: async () => 'Too Many Requests: retry after 5' };
+        return { ok: true };
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      await svc.clearSettlementButtons('2S-A');
+
+      const edits = fetchMock.mock.calls.map(([url, init]) => ({ url, body: JSON.parse(init.body) }));
+      expect(edits).toHaveLength(3);
+      expect(edits.every((e) => e.url.endsWith('/editMessageReplyMarkup'))).toBe(true);
+      expect(edits.map((e) => [e.body.chat_id, e.body.message_id])).toEqual([['-100111', 11], ['-100222', 22], ['-100111', 33]]);
+      expect(edits[0].body.reply_markup).toEqual({ inline_keyboard: [] });
+      // 33 hit a transient error: left open; 2S-B untouched
+      expect(store.rows.filter((r) => !r.cleared).map((r) => r.messageId)).toEqual([33, 44]);
+    });
+
+    it('never throws when the store fails', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const store = makeStore();
+      store.listOpen.mockRejectedValue(new Error('db down'));
+      await expect(new TelegramService(cfg, store).clearSettlementButtons('2S-A')).resolves.toBeUndefined();
+    });
+  });
 });

@@ -117,11 +117,11 @@ export function auditLog(
   const resource = extractResource(req.path);
   const entry: AuditLogEntry = {
     requestId,
-    action: deriveAction(req.method, req.path),
-    resourceType: resource.type,
+    action: deriveAction(req.method, req.path).substring(0, 200),
+    resourceType: resource.type?.substring(0, 500),
     resourceId: resource.id,
     method: req.method,
-    path: req.path,
+    path: req.path.substring(0, 255),
     ipAddress: getClientIp(req),
     userAgent: req.headers['user-agent']?.substring(0, 500),
   };

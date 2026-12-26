@@ -25,6 +25,8 @@ services:
       - ADMIN_SECRET=${ADMIN_SECRET}
       # External APIs
       - COINMARKETCAP_API_KEY=${COINMARKETCAP_API_KEY}
+      # Empty = the default in src/config/index.ts
+      - QUIDAX_BASE_URL=${QUIDAX_BASE_URL:-}
       - NUBAN_API_KEY=${NUBAN_API_KEY}
       # HD Wallet
       - HD_WALLET_ENABLED=${HD_WALLET_ENABLED:-false}
@@ -167,6 +169,8 @@ services:
       - RATE_ROW_ID=${RATE_ROW_ID:-1}
       # Fallback USDT/NGN source when Quidax is down
       - COINMARKETCAP_API_KEY=${COINMARKETCAP_API_KEY}
+      # Empty = the default in src/config/index.ts
+      - QUIDAX_BASE_URL=${QUIDAX_BASE_URL:-}
       - RATE_ALERT_EMAIL_ENABLED=${RATE_ALERT_EMAIL_ENABLED:-false}
       - RATE_ALERT_EMAIL_TO=${RATE_ALERT_EMAIL_TO:-}
       - RATE_ALERT_EMAIL_FROM=${RATE_ALERT_EMAIL_FROM:-}

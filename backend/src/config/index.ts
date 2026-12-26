@@ -151,7 +151,7 @@ export const config = {
 
   // Primary price source (public tickers, no auth). CoinMarketCap is the fallback.
   quidax: {
-    baseUrl: process.env.QUIDAX_BASE_URL || "https://app.quidax.io/api/v1",
+    baseUrl: process.env.QUIDAX_BASE_URL || "https://openapi.quidax.io/exchange-open-api/api/v1",
   },
 
   coinmarketcap: {

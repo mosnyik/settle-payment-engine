@@ -1,7 +1,8 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import axios from 'axios';
 import { RowDataPacket } from 'mysql2/promise';
-import { applyUserRateSpread, fetchUsdPrice } from '../services/payment-engine/rate/rate-service';
+import { applyUserRateSpread, getAssetPrice } from '../services/payment-engine/rate/rate-service';
+import { CryptoCurrency } from '../services/payment-engine/types';
 import pool from '../lib/mysql';
 
 const router = Router();
@@ -56,8 +57,8 @@ router.get('/price', async (req: Request, res: Response, next: NextFunction) => 
       return res.status(200).json({ price: rate });
     }
 
-    // Quidax {ticker}usdt buy price, CoinMarketCap as fallback
-    const price = await fetchUsdPrice(ticker);
+    // Quidax {ticker}usdt buy price, CoinMarketCap as fallback (cached 60s)
+    const price = await getAssetPrice(ticker as CryptoCurrency);
 
     return res.status(200).json({ price });
   } catch (error: any) {
@@ -89,8 +90,8 @@ router.post('/price', async (req: Request, res: Response, next: NextFunction) =>
       return res.status(200).json({ price: rate });
     }
 
-    // Quidax {ticker}usdt buy price, CoinMarketCap as fallback
-    const price = await fetchUsdPrice(ticker);
+    // Quidax {ticker}usdt buy price, CoinMarketCap as fallback (cached 60s)
+    const price = await getAssetPrice(ticker as CryptoCurrency);
 
     return res.status(200).json({ price });
   } catch (error: any) {

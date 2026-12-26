@@ -13,7 +13,7 @@ vi.mock('axios', () => ({
 const get = axios.get as unknown as ReturnType<typeof vi.fn>;
 
 function tickerResponse(ticker: Record<string, unknown>, status = 'success') {
-  return { data: { status, data: { market: 'ethusdt', ticker } } };
+  return { data: { status, data: { ethusdt: { ticker, at: 1798273835000 } } } };
 }
 
 describe('fetchQuidaxBuyPrice', () => {
@@ -22,7 +22,7 @@ describe('fetchQuidaxBuyPrice', () => {
   });
 
   it('returns the ticker buy price', async () => {
-    get.mockResolvedValueOnce(tickerResponse({ buy: '1770.65', sell: '1777.75', last: '1784.11' }));
+    get.mockResolvedValueOnce(tickerResponse({ buy: 1770.65, sell: 1777.75, last: 1784.11 }));
 
     await expect(fetchQuidaxBuyPrice('ETHUSDT', { retryDelayMs: 0 })).resolves.toBe(1770.65);
     expect(get).toHaveBeenCalledTimes(1);
@@ -58,6 +58,14 @@ describe('fetchQuidaxBuyPrice', () => {
     expect(error.message).toContain('"buy":""');      // second attempt's raw ticker
     expect(error.message).toContain('"buy":null');    // first attempt's raw ticker
     expect(error.message).toContain('retried once after 0ms');
+  });
+
+  it('rejects a response without the requested market', async () => {
+    get.mockResolvedValue({ data: { status: 'success', data: {} } });
+
+    const error = await fetchQuidaxBuyPrice('ethusdt', { retryDelayMs: 0 }).catch((e) => e);
+    expect(error.message).toContain('Quidax ethusdt ticker has no valid buy price');
+    expect(error.message).toContain('"data":{}');
   });
 
   it('does not retry network/HTTP errors', async () => {

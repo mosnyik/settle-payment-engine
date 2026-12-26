@@ -2,7 +2,8 @@
  * Quidax public market data (no auth).
  *
  * GET {baseUrl}/markets/tickers/{market}  e.g. usdtngn, btcusdt
- * -> { status: "success", data: { at, market, ticker: { buy, sell, last, ... } } }
+ * -> { status: "success", data: { [market]: { at, ticker: { buy, sell, last, ... } } } }
+ * An unknown market answers "success" with an empty `data`.
  *
  * We price off the ticker's `buy` field.
  *
@@ -21,9 +22,10 @@ const RAW_SNIPPET_MAX = 300;
 
 interface QuidaxTickerResponse {
   status?: string;
-  data?: {
-    ticker?: { buy?: string; sell?: string; last?: string };
-  };
+  data?: Record<
+    string,
+    { at?: number; ticker?: { buy?: number | string; sell?: number | string; last?: number | string } } | undefined
+  >;
 }
 
 /** Thrown when Quidax answered but the body has no usable price (retryable once). */
@@ -54,11 +56,11 @@ async function fetchBuyPriceOnce(market: string): Promise<number> {
     );
   }
 
-  const ticker = body.data?.ticker;
+  const ticker = body.data?.[market]?.ticker;
   const price = parseFloat(String(ticker?.buy ?? ""));
   if (!Number.isFinite(price) || price <= 0) {
     throw new QuidaxBadTickerError(
-      `Quidax ${market} ticker has no valid buy price (ticker: ${rawSnippet(ticker)})`,
+      `Quidax ${market} ticker has no valid buy price (ticker: ${rawSnippet(ticker ?? body)})`,
     );
   }
 

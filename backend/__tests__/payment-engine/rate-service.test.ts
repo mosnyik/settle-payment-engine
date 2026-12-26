@@ -63,12 +63,12 @@ async function mockDatabaseRate(currentRate: number = 1600) {
  */
 async function mockQuidaxBuyPrice(buy: number) {
   const axios = await getMockedAxios();
-  (axios.get as any).mockResolvedValue({
+  (axios.get as any).mockImplementation(async (url: string) => ({
     data: {
       status: 'success',
-      data: { ticker: { buy: String(buy), sell: String(buy * 1.01), last: String(buy) } },
+      data: { [url.split('/').pop()!]: { ticker: { buy, sell: buy * 1.01, last: buy } } },
     },
-  });
+  }));
 }
 
 /**

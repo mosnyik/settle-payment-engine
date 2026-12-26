@@ -165,6 +165,8 @@ services:
       - DB_PASSWORD=${DB_PASSWORD}
       - DB_NAME=${DB_NAME:-2settle_db}
       - RATE_ROW_ID=${RATE_ROW_ID:-1}
+      # Fallback USDT/NGN source when Quidax is down
+      - COINMARKETCAP_API_KEY=${COINMARKETCAP_API_KEY}
       - RATE_ALERT_EMAIL_ENABLED=${RATE_ALERT_EMAIL_ENABLED:-false}
       - RATE_ALERT_EMAIL_TO=${RATE_ALERT_EMAIL_TO:-}
       - RATE_ALERT_EMAIL_FROM=${RATE_ALERT_EMAIL_FROM:-}
